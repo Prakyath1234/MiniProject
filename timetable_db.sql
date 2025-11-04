@@ -1,0 +1,1 @@
+CREATE DATABASE timetable_db;
