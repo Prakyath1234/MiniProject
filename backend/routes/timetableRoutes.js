@@ -5,17 +5,22 @@ const roleMiddleware = require('../middleware/roleMiddleware');
 
 const router = express.Router();
 
-// Get all timetable entries
+// Get all timetable entries (can be filtered by classId or branchId)
 router.get('/', authMiddleware, async (req, res) => {
   try {
-    const [timetable] = await pool.query(`
+    const { classId, branchId } = req.query;
+    let query = `
       SELECT 
         t._id,
         t.day,
         t.timeSlot,
         c._id as classroomId,
         c.name as classroomName,
+        c.section,
         c.capacity,
+        b._id as branchId,
+        b.name as branchName,
+        b.code as branchCode,
         s._id as subjectId,
         s.name as subjectName,
         s.credits,
@@ -26,11 +31,67 @@ router.get('/', authMiddleware, async (req, res) => {
         te.email
       FROM timetable t
       JOIN classrooms c ON t.classId = c._id
+      LEFT JOIN branches b ON c.branchId = b._id
+      JOIN subjects s ON t.subjectId = s._id
+      JOIN teachers te ON t.teacherId = te._id
+    `;
+    
+    const params = [];
+    const conditions = [];
+    if (classId) {
+      conditions.push('t.classId = ?');
+      params.push(classId);
+    }
+    if (branchId) {
+      conditions.push('c.branchId = ?');
+      params.push(branchId);
+    }
+    
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+    
+    query += ' ORDER BY t.day, t.timeSlot';
+    
+    const [timetable] = await pool.query(query, params);
+    res.json(timetable);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Download timetable as CSV
+router.get('/download', authMiddleware, async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT 
+        t.day AS day,
+        t.timeSlot AS timeSlot,
+        s.name AS subjectName,
+        te.name AS teacherName,
+        c.name AS classroomName
+      FROM timetable t
+      JOIN classrooms c ON t.classId = c._id
       JOIN subjects s ON t.subjectId = s._id
       JOIN teachers te ON t.teacherId = te._id
       ORDER BY t.day, t.timeSlot
     `);
-    res.json(timetable);
+
+    const header = ['Day', 'Time Slot', 'Subject', 'Teacher', 'Classroom'];
+    const escapeCsv = (value) => {
+      if (value == null) return '';
+      const str = String(value);
+      return /[",\n]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+    };
+
+    const csvLines = [header.join(',')].concat(
+      rows.map(r => [r.day, r.timeSlot, r.subjectName, r.teacherName, r.classroomName].map(escapeCsv).join(','))
+    );
+    const csv = csvLines.join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="timetable.csv"');
+    return res.status(200).send(csv);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -57,6 +118,93 @@ router.get('/teacher/:teacherId', authMiddleware, async (req, res) => {
       WHERE t.teacherId = ?
       ORDER BY t.day, t.timeSlot
     `, [req.params.teacherId]);
+    res.json(timetable);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get timetable by class/classroom
+router.get('/class/:classId', authMiddleware, async (req, res) => {
+  try {
+    const [timetable] = await pool.query(`
+      SELECT 
+        t._id,
+        t.day,
+        t.timeSlot,
+        c._id as classroomId,
+        c.name as classroomName,
+        c.section,
+        c.capacity,
+        b._id as branchId,
+        b.name as branchName,
+        b.code as branchCode,
+        s._id as subjectId,
+        s.name as subjectName,
+        s.credits,
+        s.hoursPerWeek,
+        te._id as teacherId,
+        te.name as teacherName,
+        te.department,
+        te.email
+      FROM timetable t
+      JOIN classrooms c ON t.classId = c._id
+      LEFT JOIN branches b ON c.branchId = b._id
+      JOIN subjects s ON t.subjectId = s._id
+      JOIN teachers te ON t.teacherId = te._id
+      WHERE t.classId = ?
+      ORDER BY t.day, t.timeSlot
+    `, [req.params.classId]);
+    res.json(timetable);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get student's class timetable
+router.get('/my-class', authMiddleware, roleMiddleware(['student']), async (req, res) => {
+  try {
+    // Get student's classroomId
+    const studentId = req.user.studentId;
+    if (!studentId) {
+      return res.status(404).json({ error: 'Student information not found' });
+    }
+
+    const [students] = await pool.query('SELECT classroomId FROM students WHERE _id = ?', [studentId]);
+    if (students.length === 0) {
+      return res.status(404).json({ error: 'Student not found' });
+    }
+
+    const classroomId = students[0].classroomId;
+
+    const [timetable] = await pool.query(`
+      SELECT 
+        t._id,
+        t.day,
+        t.timeSlot,
+        c._id as classroomId,
+        c.name as classroomName,
+        c.section,
+        c.capacity,
+        b._id as branchId,
+        b.name as branchName,
+        b.code as branchCode,
+        s._id as subjectId,
+        s.name as subjectName,
+        s.credits,
+        s.hoursPerWeek,
+        te._id as teacherId,
+        te.name as teacherName,
+        te.department,
+        te.email
+      FROM timetable t
+      JOIN classrooms c ON t.classId = c._id
+      LEFT JOIN branches b ON c.branchId = b._id
+      JOIN subjects s ON t.subjectId = s._id
+      JOIN teachers te ON t.teacherId = te._id
+      WHERE t.classId = ?
+      ORDER BY t.day, t.timeSlot
+    `, [classroomId]);
     res.json(timetable);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -129,15 +277,16 @@ router.post('/generate', authMiddleware, roleMiddleware(['admin']), async (req, 
     
     const entries = [];
 
-    // Simple generation: assign subjects to time slots
-    for (let i = 0; i < classrooms.length; i++) {
-      const classroom = classrooms[i];
+    // Generate timetable for each classroom
+    for (const classroom of classrooms) {
       let subjectIndex = 0;
+      let timeSlotIndex = 0;
 
+      // Distribute subjects across all days and time slots for this classroom
       for (const day of days) {
         for (const timeSlot of timeSlots) {
-          if (subjectIndex < subjects.length) {
-            const subject = subjects[subjectIndex];
+          if (subjects.length > 0) {
+            const subject = subjects[subjectIndex % subjects.length];
             const teacher = teachers[subjectIndex % teachers.length];
 
             entries.push({
@@ -149,6 +298,7 @@ router.post('/generate', authMiddleware, roleMiddleware(['admin']), async (req, 
             });
 
             subjectIndex++;
+            timeSlotIndex++;
           }
         }
       }

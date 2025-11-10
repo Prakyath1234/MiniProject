@@ -6,12 +6,14 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/api': {
+      '/EduPlanner': {
         target: 'http://localhost:5000',
-        changeOrigin: true
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/EduPlanner/, '/EduPlanner')
       }
     }
   }
 })
+
 
 

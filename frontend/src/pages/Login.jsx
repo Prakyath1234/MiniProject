@@ -37,8 +37,10 @@ const Login = () => {
       // Navigate based on role
       if (response.data.user.role === 'admin') {
         navigate('/admin/dashboard');
-      } else {
+      } else if (response.data.user.role === 'teacher') {
         navigate('/teacher/dashboard');
+      } else if (response.data.user.role === 'student') {
+        navigate('/student/dashboard');
       }
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed');
@@ -102,6 +104,7 @@ const Login = () => {
               >
                 <option value="admin">Admin</option>
                 <option value="teacher">Teacher</option>
+                <option value="student">Student</option>
               </select>
             </div>
 
@@ -130,5 +133,7 @@ const Login = () => {
 };
 
 export default Login;
+
+
 
 

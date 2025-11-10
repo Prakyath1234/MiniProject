@@ -11,7 +11,7 @@ const router = express.Router();
 // Register new user (Admin only)
 router.post('/register', authMiddleware, roleMiddleware(['admin']), async (req, res) => {
   try {
-    const { username, password, role, teacherId } = req.body;
+    const { username, password, role, teacherId, studentId } = req.body;
 
     if (!username || !password || !role) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -19,8 +19,8 @@ router.post('/register', authMiddleware, roleMiddleware(['admin']), async (req, 
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
-      'INSERT INTO users (username, password, role, teacherId) VALUES (?, ?, ?, ?)',
-      [username, hashedPassword, role, teacherId || null]
+      'INSERT INTO users (username, password, role, teacherId, studentId) VALUES (?, ?, ?, ?, ?)',
+      [username, hashedPassword, role, teacherId || null, studentId || null]
     );
 
     res.status(201).json({
@@ -65,7 +65,8 @@ router.post('/login', async (req, res) => {
         userId: user._id, 
         username: user.username, 
         role: user.role,
-        teacherId: user.teacherId
+        teacherId: user.teacherId,
+        studentId: user.studentId
       },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
@@ -78,7 +79,8 @@ router.post('/login', async (req, res) => {
         userId: user._id,
         username: user.username,
         role: user.role,
-        teacherId: user.teacherId
+        teacherId: user.teacherId,
+        studentId: user.studentId
       }
     });
   } catch (error) {
@@ -90,7 +92,7 @@ router.post('/login', async (req, res) => {
 router.get('/me', authMiddleware, async (req, res) => {
   try {
     const [users] = await pool.query(
-      'SELECT _id, username, role, teacherId FROM users WHERE _id = ?',
+      'SELECT _id, username, role, teacherId, studentId FROM users WHERE _id = ?',
       [req.user.userId]
     );
 

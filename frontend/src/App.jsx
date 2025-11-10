@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import Login from './pages/Login';
 import AdminDashboard from './pages/AdminDashboard';
 import TeacherDashboard from './pages/TeacherDashboard';
+import StudentDashboard from './pages/StudentDashboard';
 import TimetableView from './pages/TimetableView';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
@@ -36,6 +37,15 @@ function App() {
           />
 
           <Route
+            path="/student/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['student']}>
+                <StudentDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
             path="/admin/timetable"
             element={
               <ProtectedRoute allowedRoles={['admin']}>
@@ -53,6 +63,15 @@ function App() {
             }
           />
 
+          <Route
+            path="/student/timetable"
+            element={
+              <ProtectedRoute allowedRoles={['student']}>
+                <TimetableView />
+              </ProtectedRoute>
+            }
+          />
+
           <Route path="/" element={<Navigate to="/login" replace />} />
         </Routes>
       </div>
@@ -61,5 +80,7 @@ function App() {
 }
 
 export default App;
+
+
 
 
